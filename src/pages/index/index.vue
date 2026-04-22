@@ -6,25 +6,43 @@
           <text class="mode-label" :style="primaryTextStyle">{{ modeText }}</text>
           <text class="mode-tip" :style="secondaryTextStyle">{{ modeTip }}</text>
         </view>
-        <button class="settings-link" @click="goToSettings">设置</button>
+        <button class="settings-link" :style="settingsButtonStyle" @click="goToSettings">
+          设置
+        </button>
       </view>
 
-      <view class="progress-wrap">
+      <view class="progress-wrap" :style="ringWrapStyle">
         <canvas
           canvas-id="pomodoro-ring"
           id="pomodoro-ring"
           class="progress-canvas"
+          :style="ringCanvasStyle"
         />
         <view class="time-box">
-          <text class="time-text" :style="primaryTextStyle">{{ formattedTime }}</text>
-          <text class="time-caption" :style="secondaryTextStyle">{{ progressPercent }}%</text>
+          <text class="time-text" :style="timerTextStyle">{{ formattedTime }}</text>
         </view>
       </view>
 
       <view class="button-group">
-        <button class="action-button primary" @click="handleStart">开始</button>
-        <button class="action-button secondary" @click="handlePause">暂停</button>
-        <button class="action-button ghost" @click="handleReset">重置</button>
+        <button
+          class="action-button primary"
+          :style="primaryButtonStyle"
+          :disabled="isRunning"
+          @click="handleStart"
+        >
+          开始
+        </button>
+        <button
+          class="action-button secondary"
+          :style="secondaryButtonStyle"
+          :disabled="!isRunning"
+          @click="handlePause"
+        >
+          暂停
+        </button>
+        <button class="action-button ghost" :style="ghostButtonStyle" @click="handleReset">
+          重置
+        </button>
       </view>
     </view>
   </view>
@@ -51,14 +69,14 @@ interface TimerStorageState {
 
 const STORAGE_KEY = "pomodoro_timer_state";
 const CANVAS_ID = "pomodoro-ring";
-const RING_SIZE = 520;
-const RING_LINE_WIDTH = 16;
+const RING_LINE_WIDTH = 14;
 
 const settings = ref<Settings>(getSettings());
 const mode = ref<TimerMode>("focus");
 const remainingSeconds = ref<number>(settings.value.focusMinutes * 60);
 const isRunning = ref<boolean>(false);
 const shouldResumeAfterShow = ref<boolean>(false);
+const ringSize = ref<number>(300);
 
 let timerId: ReturnType<typeof setInterval> | null = null;
 let canvasReady = false;
@@ -74,22 +92,19 @@ const totalSeconds = computed<number>(() =>
     : timerConfig.value.breakSeconds
 );
 
-const themePalette = computed(() => getThemePalette(settings.value.themeMode));
+const themePalette = computed(() => getThemePalette(settings.value));
 
 const modeText = computed<string>(() =>
   mode.value === "focus" ? "专注中" : "休息中"
 );
 
 const modeTip = computed<string>(() =>
-  mode.value === "focus"
-    ? "保持节奏，进入高效专注时间"
-    : "放松一下，为下一轮蓄力"
+  mode.value === "focus" ? "保持节奏，进入高效专注时间" : "放松一下，为下一轮蓄力"
 );
 
 const formattedTime = computed<string>(() => {
   const minutes = Math.floor(remainingSeconds.value / 60);
   const seconds = remainingSeconds.value % 60;
-
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 });
 
@@ -97,16 +112,11 @@ const progress = computed<number>(() => {
   if (totalSeconds.value === 0) {
     return 0;
   }
-
   return (totalSeconds.value - remainingSeconds.value) / totalSeconds.value;
 });
 
-const progressPercent = computed<number>(() =>
-  Math.min(100, Math.max(0, Math.round(progress.value * 100)))
-);
-
 const pageStyle = computed<Record<string, string>>(() => ({
-  background: `radial-gradient(circle at top, rgba(255, 255, 255, 0.12), transparent 42%), linear-gradient(180deg, ${themePalette.value.pageBackground} 0%, ${themePalette.value.pageBackgroundAccent} 100%)`,
+  background: `radial-gradient(circle at top, rgba(255, 255, 255, 0.1), transparent 42%), linear-gradient(180deg, ${themePalette.value.pageBackground} 0%, ${themePalette.value.pageBackgroundAccent} 100%)`,
   color: themePalette.value.primaryText,
 }));
 
@@ -123,6 +133,50 @@ const secondaryTextStyle = computed<Record<string, string>>(() => ({
   color: themePalette.value.secondaryText,
 }));
 
+const timerTextStyle = computed<Record<string, string>>(() => ({
+  color: themePalette.value.timerText,
+}));
+
+const settingsButtonStyle = computed<Record<string, string>>(() => ({
+  color: themePalette.value.accentButtonText,
+  background: themePalette.value.accentPrimary,
+}));
+
+const primaryButtonStyle = computed<Record<string, string>>(() => ({
+  color: themePalette.value.accentButtonText,
+  background: themePalette.value.accentPrimary,
+  boxShadow: `0 14rpx 28rpx ${themePalette.value.shadowColor}`,
+}));
+
+const secondaryButtonStyle = computed<Record<string, string>>(() => ({
+  color: themePalette.value.primaryText,
+  background: themePalette.value.accentSecondary,
+}));
+
+const ghostButtonStyle = computed<Record<string, string>>(() => ({
+  color: themePalette.value.primaryText,
+  background: themePalette.value.pageBackgroundAccent,
+  borderColor: themePalette.value.borderColor,
+}));
+
+const ringWrapStyle = computed<Record<string, string>>(() => ({
+  width: `${ringSize.value}px`,
+  height: `${ringSize.value}px`,
+}));
+
+const ringCanvasStyle = computed<Record<string, string>>(() => ({
+  width: `${ringSize.value}px`,
+  height: `${ringSize.value}px`,
+}));
+
+const recalcRingSize = (): void => {
+  const { windowWidth, windowHeight } = uni.getSystemInfoSync();
+  const fromWidth = windowWidth * 0.72;
+  const fromHeight = windowHeight * 0.42;
+  const safe = Math.min(fromWidth, fromHeight);
+  ringSize.value = Math.max(220, Math.min(320, Math.floor(safe)));
+};
+
 const clearTimer = (): void => {
   if (timerId !== null) {
     clearInterval(timerId);
@@ -137,7 +191,6 @@ const saveState = (): void => {
     isRunning: isRunning.value,
     shouldResume: shouldResumeAfterShow.value,
   };
-
   uni.setStorageSync(STORAGE_KEY, state);
 };
 
@@ -147,7 +200,7 @@ const drawProgress = (): void => {
   }
 
   const context = uni.createCanvasContext(CANVAS_ID);
-  const center = RING_SIZE / 2;
+  const center = ringSize.value / 2;
   const radius = center - RING_LINE_WIDTH * 2;
   const startAngle = -Math.PI / 2;
   const endAngle = startAngle + Math.PI * 2 * progress.value;
@@ -156,7 +209,7 @@ const drawProgress = (): void => {
       ? themePalette.value.accentPrimary
       : themePalette.value.accentBreak;
 
-  context.clearRect(0, 0, RING_SIZE, RING_SIZE);
+  context.clearRect(0, 0, ringSize.value, ringSize.value);
   context.setLineCap("round");
   context.setLineWidth(RING_LINE_WIDTH);
 
@@ -169,7 +222,6 @@ const drawProgress = (): void => {
   context.setStrokeStyle(ringColor);
   context.arc(center, center, radius, startAngle, endAngle, false);
   context.stroke();
-
   context.draw();
 };
 
@@ -186,6 +238,44 @@ const switchMode = (): void => {
       : timerConfig.value.breakSeconds;
 };
 
+const playRingtone = (): void => {
+  // #ifdef H5
+  try {
+    const audioContext = new AudioContext();
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+    const toneMap: Record<Settings["ringtone"], number> = {
+      classic: 880,
+      bell: 740,
+      digital: 1046,
+    };
+
+    oscillator.type = settings.value.ringtone === "digital" ? "square" : "sine";
+    oscillator.frequency.value = toneMap[settings.value.ringtone];
+    gainNode.gain.value = 0.08;
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.22);
+  } catch (error) {
+    console.warn("Ringtone playback failed:", error);
+  }
+  // #endif
+};
+
+const notifyTimerDone = (): void => {
+  if (settings.value.timerEndRingtoneEnabled) {
+    playRingtone();
+  }
+  if (settings.value.vibrationEnabled) {
+    uni.vibrateShort();
+  }
+  uni.showToast({
+    title: "时间到！",
+    icon: "none",
+  });
+};
+
 const tick = (): void => {
   if (remainingSeconds.value > 0) {
     remainingSeconds.value -= 1;
@@ -193,24 +283,22 @@ const tick = (): void => {
     return;
   }
 
-  uni.showToast({
-    title: "时间到！",
-    icon: "none",
-  });
-
+  notifyTimerDone();
   switchMode();
   syncView();
+
+  if (!settings.value.autoStartNextPomodoro) {
+    pauseTimer(false);
+  }
 };
 
 const startTimer = (): void => {
   if (timerId !== null) {
     return;
   }
-
   isRunning.value = true;
   shouldResumeAfterShow.value = true;
   saveState();
-
   timerId = setInterval(() => {
     tick();
   }, 1000);
@@ -256,7 +344,6 @@ const loadSettings = (resetDuration = false): void => {
 
 const restoreState = (): void => {
   const storedState = uni.getStorageSync(STORAGE_KEY) as TimerStorageState | undefined;
-
   if (!storedState || typeof storedState !== "object") {
     resetTimer();
     return;
@@ -280,25 +367,16 @@ const restoreState = (): void => {
   shouldResumeAfterShow.value = Boolean(storedState.shouldResume);
 };
 
-const handleStart = (): void => {
-  startTimer();
-};
-
-const handlePause = (): void => {
-  pauseTimer(false);
-};
-
-const handleReset = (): void => {
-  resetTimer();
-};
+const handleStart = (): void => startTimer();
+const handlePause = (): void => pauseTimer(false);
+const handleReset = (): void => resetTimer();
 
 const goToSettings = (): void => {
-  uni.navigateTo({
-    url: "/pages/settings/settings",
-  });
+  uni.navigateTo({ url: "/pages/settings/settings" });
 };
 
 onLoad(() => {
+  recalcRingSize();
   loadSettings();
   restoreState();
 });
@@ -311,9 +389,9 @@ onReady(() => {
 });
 
 onShow(() => {
+  recalcRingSize();
   loadSettings();
   syncView();
-
   if (shouldResumeAfterShow.value) {
     startTimer();
   }
@@ -324,7 +402,6 @@ onHide(() => {
     pauseTimer(true);
     return;
   }
-
   saveState();
 });
 
@@ -342,15 +419,15 @@ onUnload(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48rpx 28rpx;
+  padding: 40rpx 24rpx;
   box-sizing: border-box;
 }
 
 .panel {
   width: 100%;
   max-width: 680rpx;
-  padding: 48rpx 40rpx;
-  border-radius: 36rpx;
+  padding: 36rpx 28rpx 40rpx;
+  border-radius: 30rpx;
   backdrop-filter: blur(14rpx);
   display: flex;
   flex-direction: column;
@@ -362,31 +439,29 @@ onUnload(() => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24rpx;
+  gap: 18rpx;
 }
 
 .mode-label {
   display: block;
   font-weight: 700;
-  font-size: calc(48rpx * var(--font-size-multiplier, 1));
+  font-size: calc(44rpx * var(--font-size-multiplier, 1));
 }
 
 .mode-tip {
   display: block;
-  margin-top: 16rpx;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
+  margin-top: 12rpx;
+  font-size: calc(24rpx * var(--font-size-multiplier, 1));
 }
 
 .settings-link {
   min-width: 132rpx;
-  height: 72rpx;
-  line-height: 72rpx;
-  padding: 0 28rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  padding: 0 24rpx;
   border-radius: 999rpx;
   border: none;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
-  color: #ffffff;
-  background: linear-gradient(135deg, #fb923c, #f97316);
+  font-size: calc(24rpx * var(--font-size-multiplier, 1));
 }
 
 .settings-link::after {
@@ -395,23 +470,19 @@ onUnload(() => {
 
 .progress-wrap {
   position: relative;
-  width: 520rpx;
-  height: 520rpx;
-  margin-top: 48rpx;
+  margin-top: 26rpx;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .progress-canvas {
-  width: 520rpx;
-  height: 520rpx;
+  display: block;
 }
 
 .time-box {
   position: absolute;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
 }
@@ -420,28 +491,23 @@ onUnload(() => {
   line-height: 1;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-size: calc(88rpx * var(--font-size-multiplier, 1));
-}
-
-.time-caption {
-  margin-top: 18rpx;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
+  font-size: calc(84rpx * var(--font-size-multiplier, 1));
 }
 
 .button-group {
   width: 100%;
-  margin-top: 52rpx;
+  margin-top: 34rpx;
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .action-button {
   flex: 1;
-  height: 88rpx;
-  line-height: 88rpx;
-  border: none;
+  height: 84rpx;
+  line-height: 84rpx;
+  border: 2rpx solid transparent;
   border-radius: 999rpx;
-  font-size: calc(30rpx * var(--font-size-multiplier, 1));
+  font-size: calc(28rpx * var(--font-size-multiplier, 1));
   font-weight: 600;
 }
 
@@ -449,19 +515,15 @@ onUnload(() => {
   border: none;
 }
 
-.primary {
+.action-button[disabled] {
+  opacity: 0.45;
+}
+
+.primary[disabled],
+.secondary[disabled],
+.ghost[disabled] {
   color: #ffffff;
-  background: linear-gradient(135deg, #f97316, #ea580c);
-  box-shadow: 0 16rpx 30rpx rgba(249, 115, 22, 0.22);
-}
-
-.secondary {
-  color: #7c2d12;
-  background: #fed7aa;
-}
-
-.ghost {
-  color: #475569;
-  background: #ffffff;
+  background: #94a3b8 !important;
+  box-shadow: none;
 }
 </style>

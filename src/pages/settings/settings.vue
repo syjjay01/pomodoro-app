@@ -2,14 +2,14 @@
   <view class="page" :style="pageStyle">
     <view class="panel" :style="panelStyle">
       <view class="title-block">
-        <text class="title" :style="primaryTextStyle">偏好设置</text>
+        <text class="title" :style="primaryTextStyle">设置</text>
         <text class="subtitle" :style="secondaryTextStyle">
-          调整番茄钟时长、主题和字体，让节奏更贴合你。
+          管理番茄钟时长、提醒方式和界面风格。
         </text>
       </view>
 
       <view class="section-card" :style="cardStyle">
-        <text class="section-title" :style="primaryTextStyle">计时设置</text>
+        <text class="section-title" :style="primaryTextStyle">计时</text>
 
         <view class="field">
           <view class="field-head">
@@ -20,9 +20,9 @@
             :value="settings.focusMinutes"
             :min="5"
             :max="60"
-            :step="1"
+            :step="5"
             block-size="20"
-            activeColor="#f97316"
+            :activeColor="themePalette.accentPrimary"
             backgroundColor="rgba(148, 163, 184, 0.24)"
             @changing="handleFocusChanging"
             @change="handleFocusChange"
@@ -40,16 +40,69 @@
             :max="30"
             :step="1"
             block-size="20"
-            activeColor="#22c55e"
+            :activeColor="themePalette.accentPrimary"
             backgroundColor="rgba(148, 163, 184, 0.24)"
             @changing="handleBreakChanging"
             @change="handleBreakChange"
           />
         </view>
+
+        <view class="switch-row">
+          <view>
+            <text class="field-label" :style="secondaryTextStyle">自动开始下一个番茄</text>
+          </view>
+          <switch
+            :checked="settings.autoStartNextPomodoro"
+            :color="themePalette.accentPrimary"
+            @change="handleAutoStartChange"
+          />
+        </view>
       </view>
 
       <view class="section-card" :style="cardStyle">
-        <text class="section-title" :style="primaryTextStyle">显示设置</text>
+        <text class="section-title" :style="primaryTextStyle">提醒</text>
+
+        <view class="switch-row">
+          <view>
+            <text class="field-label" :style="secondaryTextStyle">计时结束铃声</text>
+          </view>
+          <switch
+            :checked="settings.timerEndRingtoneEnabled"
+            :color="themePalette.accentPrimary"
+            @change="handleRingtoneSwitchChange"
+          />
+        </view>
+
+        <view v-if="settings.timerEndRingtoneEnabled" class="field">
+          <text class="field-label" :style="secondaryTextStyle">铃声选择</text>
+          <view class="chip-group">
+            <button
+              v-for="option in ringtoneOptions"
+              :key="option.value"
+              class="chip"
+              :class="{ active: settings.ringtone === option.value }"
+              :style="chipStyle(settings.ringtone === option.value)"
+              @click="selectRingtone(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </view>
+        </view>
+
+        <view class="switch-row">
+          <view>
+            <text class="field-label" :style="secondaryTextStyle">振动提醒</text>
+          </view>
+          <switch
+            :checked="settings.vibrationEnabled"
+            :color="themePalette.accentPrimary"
+            @change="handleVibrationChange"
+          />
+        </view>
+      </view>
+
+      <view class="section-card" :style="cardStyle">
+        <text class="section-title" :style="primaryTextStyle">外观</text>
 
         <view class="field">
           <text class="field-label" :style="secondaryTextStyle">主题模式</text>
@@ -59,7 +112,24 @@
               :key="option.value"
               class="chip"
               :class="{ active: settings.themeMode === option.value }"
+              :style="chipStyle(settings.themeMode === option.value)"
               @click="selectTheme(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </view>
+        </view>
+
+        <view class="field">
+          <text class="field-label" :style="secondaryTextStyle">配色方案</text>
+          <view class="chip-group">
+            <button
+              v-for="option in colorSchemeOptions"
+              :key="option.value"
+              class="chip"
+              :class="{ active: settings.colorScheme === option.value }"
+              :style="chipStyle(settings.colorScheme === option.value)"
+              @click="selectColorScheme(option.value)"
             >
               {{ option.label }}
             </button>
@@ -74,6 +144,7 @@
               :key="option.value"
               class="chip"
               :class="{ active: settings.fontSize === option.value }"
+              :style="chipStyle(settings.fontSize === option.value)"
               @click="selectFontSize(option.value)"
             >
               {{ option.label }}
@@ -98,7 +169,9 @@ import {
   getSettings,
   getThemePalette,
   saveSettings,
+  type ColorScheme,
   type FontSize,
+  type Ringtone,
   type Settings,
   type ThemeMode,
 } from "@/utils/settings";
@@ -120,14 +193,27 @@ const themeOptions: Option<ThemeMode>[] = [
   { label: "跟随系统", value: "system" },
 ];
 
+const colorSchemeOptions: Option<ColorScheme>[] = [
+  { label: "专注绿", value: "focus-green" },
+  { label: "活力橙", value: "vitality-orange" },
+  { label: "静谧蓝", value: "calm-blue" },
+];
+
 const fontOptions: Option<FontSize>[] = [
   { label: "小", value: "small" },
-  { label: "中", value: "medium" },
+  { label: "标准", value: "medium" },
   { label: "大", value: "large" },
 ];
 
+const ringtoneOptions: Option<Ringtone>[] = [
+  { label: "经典提示", value: "classic" },
+  { label: "钟声", value: "bell" },
+  { label: "电子音", value: "digital" },
+];
+
 const settings = ref<Settings>(getSettings());
-const themePalette = computed(() => getThemePalette(settings.value.themeMode));
+
+const themePalette = computed(() => getThemePalette(settings.value));
 
 const pageStyle = computed<Record<string, string>>(() => ({
   background: `radial-gradient(circle at top, rgba(255, 255, 255, 0.12), transparent 42%), linear-gradient(180deg, ${themePalette.value.pageBackground} 0%, ${themePalette.value.pageBackgroundAccent} 100%)`,
@@ -152,12 +238,28 @@ const secondaryTextStyle = computed<Record<string, string>>(() => ({
   color: themePalette.value.secondaryText,
 }));
 
+const chipStyle = (isActive: boolean): Record<string, string> => {
+  if (isActive) {
+    return {
+      background: themePalette.value.accentPrimary,
+      color: themePalette.value.accentButtonText,
+      borderColor: themePalette.value.accentPrimary,
+    };
+  }
+
+  return {
+    background: themePalette.value.accentSecondary,
+    color: themePalette.value.primaryText,
+    borderColor: "transparent",
+  };
+};
+
 const persistSettings = (): void => {
   settings.value = saveSettings(settings.value);
   applyTheme(settings.value);
 };
 
-const loadSettings = (): void => {
+const loadAndApplySettings = (): void => {
   settings.value = getSettings();
   applyTheme(settings.value);
 };
@@ -192,10 +294,47 @@ const handleBreakChange = (event: SliderChangeEvent): void => {
   persistSettings();
 };
 
+const resolveSwitchValue = (event: Event): boolean => {
+  const detail = (event as Event & { detail?: { value?: unknown } }).detail;
+  return detail?.value === true;
+};
+
+const handleAutoStartChange = (event: Event): void => {
+  settings.value = {
+    ...settings.value,
+    autoStartNextPomodoro: resolveSwitchValue(event),
+  };
+  persistSettings();
+};
+
+const handleRingtoneSwitchChange = (event: Event): void => {
+  settings.value = {
+    ...settings.value,
+    timerEndRingtoneEnabled: resolveSwitchValue(event),
+  };
+  persistSettings();
+};
+
+const handleVibrationChange = (event: Event): void => {
+  settings.value = {
+    ...settings.value,
+    vibrationEnabled: resolveSwitchValue(event),
+  };
+  persistSettings();
+};
+
 const selectTheme = (themeMode: ThemeMode): void => {
   settings.value = {
     ...settings.value,
     themeMode,
+  };
+  persistSettings();
+};
+
+const selectColorScheme = (colorScheme: ColorScheme): void => {
+  settings.value = {
+    ...settings.value,
+    colorScheme,
   };
   persistSettings();
 };
@@ -208,26 +347,34 @@ const selectFontSize = (fontSize: FontSize): void => {
   persistSettings();
 };
 
+const selectRingtone = (ringtone: Ringtone): void => {
+  settings.value = {
+    ...settings.value,
+    ringtone,
+  };
+  persistSettings();
+};
+
 onLoad(() => {
-  loadSettings();
+  loadAndApplySettings();
 });
 
 onShow(() => {
-  loadSettings();
+  loadAndApplySettings();
 });
 </script>
 
 <style scoped lang="scss">
 .page {
   min-height: 100vh;
-  padding: 36rpx 28rpx 48rpx;
+  padding: 32rpx 24rpx 40rpx;
   box-sizing: border-box;
 }
 
 .panel {
-  min-height: calc(100vh - 84rpx);
-  padding: 42rpx 32rpx;
-  border-radius: 36rpx;
+  min-height: calc(100vh - 72rpx);
+  padding: 36rpx 28rpx;
+  border-radius: 28rpx;
   backdrop-filter: blur(14rpx);
   box-sizing: border-box;
 }
@@ -238,20 +385,20 @@ onShow(() => {
 }
 
 .title {
-  font-size: calc(46rpx * var(--font-size-multiplier, 1));
+  font-size: calc(44rpx * var(--font-size-multiplier, 1));
   font-weight: 700;
 }
 
 .subtitle {
-  margin-top: 16rpx;
+  margin-top: 14rpx;
   line-height: 1.6;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
+  font-size: calc(25rpx * var(--font-size-multiplier, 1));
 }
 
 .section-card {
-  margin-top: 28rpx;
-  padding: 28rpx;
-  border-radius: 28rpx;
+  margin-top: 24rpx;
+  padding: 24rpx;
+  border-radius: 24rpx;
   border-width: 2rpx;
   border-style: solid;
 }
@@ -263,15 +410,15 @@ onShow(() => {
 }
 
 .field {
-  margin-top: 28rpx;
+  margin-top: 24rpx;
 }
 
 .field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20rpx;
-  margin-bottom: 12rpx;
+  gap: 16rpx;
+  margin-bottom: 10rpx;
 }
 
 .field-label,
@@ -284,43 +431,44 @@ onShow(() => {
   font-size: calc(28rpx * var(--font-size-multiplier, 1));
 }
 
-.chip-group {
-  margin-top: 18rpx;
+.switch-row {
+  margin-top: 24rpx;
+  padding: 8rpx 0;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 16rpx;
 }
 
+.chip-group {
+  margin-top: 14rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
 .chip {
-  min-width: 168rpx;
-  height: 76rpx;
-  line-height: 76rpx;
-  padding: 0 24rpx;
+  min-width: 160rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  padding: 0 20rpx;
   border-radius: 999rpx;
-  border: none;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
-  color: #9a3412;
-  background: rgba(254, 215, 170, 0.9);
+  border: 2rpx solid transparent;
+  font-size: calc(24rpx * var(--font-size-multiplier, 1));
 }
 
 .chip::after {
   border: none;
 }
 
-.chip.active {
-  color: #ffffff;
-  background: linear-gradient(135deg, #f97316, #ea580c);
-  box-shadow: 0 16rpx 30rpx rgba(249, 115, 22, 0.2);
-}
-
 .footer {
-  margin-top: 36rpx;
+  margin-top: 30rpx;
   display: flex;
   justify-content: center;
 }
 
 .version {
-  opacity: 0.88;
-  font-size: calc(26rpx * var(--font-size-multiplier, 1));
+  opacity: 0.86;
+  font-size: calc(24rpx * var(--font-size-multiplier, 1));
 }
 </style>
